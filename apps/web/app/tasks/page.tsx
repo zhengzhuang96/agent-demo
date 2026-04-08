@@ -1,9 +1,21 @@
 'use client'
 
-import { useAppStore } from '@/store/app-store'
+import { useState, useEffect } from 'react'
+
+interface Task {
+  id: string
+  type: string
+  status: string
+  result: string | null
+  createdAt: string
+}
 
 export default function TasksPage() {
-  const tasks = useAppStore((s) => s.tasks)
+  const [tasks, setTasks] = useState<Task[]>([])
+
+  useEffect(() => {
+    fetch('/api/tasks').then(r => r.json()).then(data => setTasks(data.tasks || []))
+  }, [])
 
   const statusColors: Record<string, string> = {
     queued: 'bg-yellow-100 text-yellow-700',
@@ -36,7 +48,7 @@ export default function TasksPage() {
                     {task.status}
                   </span>
                 </div>
-                {task.result && (
+                {task.result && typeof task.result === 'string' && (
                   <p className="mt-2 text-sm text-gray-600">{task.result}</p>
                 )}
               </div>

@@ -1,25 +1,36 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { useAppStore } from '@/store/app-store'
+
+interface Board {
+  id: string
+  title: string
+  description: string | null
+  createdAt: string
+}
 
 export default function Home() {
-  const { boards, addBoard } = useAppStore()
+  const [boards, setBoards] = useState<Board[]>([])
   const [showForm, setShowForm] = useState(false)
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
 
-  function handleCreate(e: React.FormEvent) {
+  useEffect(() => {
+    fetch('/api/boards').then(r => r.json()).then(data => setBoards(data.boards || []))
+  }, [])
+
+  async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     const t = title.trim()
     if (!t) return
-    addBoard({
-      id: 'board-' + Date.now(),
-      title: t,
-      description: desc.trim(),
-      createdAt: new Date().toISOString(),
+    const res = await fetch('/api/boards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: t, description: desc.trim() }),
     })
+    const { board } = await res.json()
+    setBoards(prev => [board, ...prev])
     setTitle('')
     setDesc('')
     setShowForm(false)

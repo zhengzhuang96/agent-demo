@@ -2,13 +2,20 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useAppStore } from '@/store/app-store'
+import { useState, useEffect } from 'react'
+
+interface Board {
+  id: string
+  title: string
+}
 
 export default function Sidebar() {
-  const { boards, sidebarOpen } = useAppStore()
+  const [boards, setBoards] = useState<Board[]>([])
   const pathname = usePathname()
 
-  if (!sidebarOpen) return null
+  useEffect(() => {
+    fetch('/api/boards').then(r => r.json()).then(data => setBoards(data.boards || []))
+  }, [])
 
   return (
     <aside className="w-60 border-r bg-white flex flex-col h-full">
@@ -38,7 +45,7 @@ export default function Sidebar() {
             key={board.id}
             href={`/boards/${board.id}`}
             className={`block px-3 py-2 rounded-md text-sm truncate ${
-              pathname === `/boards/${board.id}` || pathname.startsWith(`/boards/${board.id}/`)
+              pathname.startsWith(`/boards/${board.id}`)
                 ? 'bg-blue-50 text-blue-700'
                 : 'text-gray-700 hover:bg-gray-100'
             }`}

@@ -2,14 +2,21 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { flushSync } from 'react-dom'
-import { useAppStore } from '@/store/app-store'
+
+interface Message {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+}
+
+interface ChatRecord {
+  id: string
+}
 
 export default function ChatPage({ params }: { params: { boardId: string } }) {
   const { boardId } = params
-  const messages = useAppStore((s) => s.messages[boardId] || [])
-  const addMessage = useAppStore((s) => s.addMessage)
-  const updateMessage = useAppStore((s) => s.updateMessage)
-
+  const [messages, setMessages] = useState<Message[]>([])
+  const [chatId, setChatId] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -23,16 +30,57 @@ export default function ChatPage({ params }: { params: { boardId: string } }) {
     scrollToBottom()
   }, [messages, scrollToBottom])
 
+  // 进入页面时优先恢复已有 chat 与消息历史；没有再新建
+  useEffect(() => {
+    async function initChat() {
+      let targetChatId: string | null = null
+
+      const listRes = await fetch(`/api/chats?boardId=${boardId}`)
+      if (listRes.ok) {
+        const { chats } = await listRes.json()
+        const latest = (chats?.[0] || null) as ChatRecord | null
+        targetChatId = latest?.id || null
+      }
+
+      if (!targetChatId) {
+        const createRes = await fetch('/api/chats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ boardId, title: 'New Chat' }),
+        })
+        if (!createRes.ok) return
+        const { chat } = await createRes.json()
+        targetChatId = chat?.id || null
+      }
+
+      if (!targetChatId) return
+      setChatId(targetChatId)
+
+      const messageRes = await fetch(`/api/chats/${targetChatId}/messages`)
+      if (!messageRes.ok) return
+      const { messages: history } = await messageRes.json()
+      const normalized: Message[] = (history || [])
+        .filter((m: { role?: string; content?: string }) => m?.role === 'user' || m?.role === 'assistant')
+        .map((m: { id: string; role: 'user' | 'assistant'; content: string }) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+        }))
+      setMessages(normalized)
+    }
+    initChat()
+  }, [boardId])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const text = input.trim()
-    if (!text || isLoading) return
+    if (!text || isLoading || !chatId) return
 
     const userId = Date.now().toString()
     const assistantId = (Date.now() + 1).toString()
 
-    addMessage(boardId, { id: userId, role: 'user', content: text })
-    addMessage(boardId, { id: assistantId, role: 'assistant', content: '' })
+    setMessages(prev => [...prev, { id: userId, role: 'user', content: text }])
+    setMessages(prev => [...prev, { id: assistantId, role: 'assistant', content: '' }])
     setInput('')
     setIsLoading(true)
     streamingRef.current = ''
@@ -41,7 +89,7 @@ export default function ChatPage({ params }: { params: { boardId: string } }) {
       const res = await fetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, chatId }),
       })
 
       if (!res.ok || !res.body) throw new Error('Stream failed')
@@ -68,7 +116,9 @@ export default function ChatPage({ params }: { params: { boardId: string } }) {
                 streamingRef.current += parsed.token
                 const content = streamingRef.current
                 flushSync(() => {
-                  updateMessage(boardId, assistantId, content)
+                  setMessages(prev =>
+                    prev.map(m => m.id === assistantId ? { ...m, content } : m)
+                  )
                 })
               }
             } catch {
@@ -79,7 +129,11 @@ export default function ChatPage({ params }: { params: { boardId: string } }) {
       }
     } catch {
       flushSync(() => {
-        updateMessage(boardId, assistantId, 'Error: failed to get response')
+        setMessages(prev =>
+          prev.map(m =>
+            m.id === assistantId ? { ...m, content: 'Error: failed to get response' } : m
+          )
+        )
       })
     } finally {
       setIsLoading(false)

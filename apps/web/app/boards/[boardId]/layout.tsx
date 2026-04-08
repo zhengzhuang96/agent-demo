@@ -2,7 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useAppStore } from '@/store/app-store'
+import { useState, useEffect } from 'react'
+
+interface Board {
+  id: string
+  title: string
+}
 
 export default function BoardLayout({
   children,
@@ -11,9 +16,12 @@ export default function BoardLayout({
   children: React.ReactNode
   params: { boardId: string }
 }) {
-  const { boards } = useAppStore()
-  const board = boards.find((b) => b.id === params.boardId)
+  const [board, setBoard] = useState<Board | null>(null)
   const pathname = usePathname()
+
+  useEffect(() => {
+    fetch(`/api/boards/${params.boardId}`).then(r => r.json()).then(data => setBoard(data.board))
+  }, [params.boardId])
 
   const tabs = [
     { label: 'Chat', href: `/boards/${params.boardId}/chat` },
@@ -29,7 +37,7 @@ export default function BoardLayout({
             Boards
           </Link>
           <span className="text-gray-300">/</span>
-          <h1 className="font-medium">{board?.title || 'Board'}</h1>
+          <h1 className="font-medium">{board?.title || 'Loading...'}</h1>
         </div>
         <nav className="flex gap-1 mt-2">
           {tabs.map((tab) => (

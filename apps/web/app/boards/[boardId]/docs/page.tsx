@@ -1,40 +1,80 @@
 'use client'
 
-import { useState } from 'react'
-import { useAppStore } from '@/store/app-store'
+import { useEffect, useState } from 'react'
+
+interface FileInfo {
+  id: string
+  filename: string
+  size: number
+  mimeType: string
+  status: string
+  createdAt: string
+}
+
+function canExtractText(file: File) {
+  if (file.type.startsWith('text/')) return true
+  const lower = file.name.toLowerCase()
+  return (
+    lower.endsWith('.md') ||
+    lower.endsWith('.txt') ||
+    lower.endsWith('.json') ||
+    lower.endsWith('.csv') ||
+    lower.endsWith('.xml') ||
+    lower.endsWith('.html')
+  )
+}
 
 export default function DocsPage({ params }: { params: { boardId: string } }) {
   const { boardId } = params
-  const files = useAppStore((s) => s.files[boardId] || [])
-  const addFile = useAppStore((s) => s.addFile)
+  const [files, setFiles] = useState<FileInfo[]>([])
   const [dragActive, setDragActive] = useState(false)
+
+  useEffect(() => {
+    async function loadFiles() {
+      const res = await fetch(`/api/files?boardId=${boardId}`)
+      if (!res.ok) return
+      const data = await res.json()
+      setFiles(data.files || [])
+    }
+    loadFiles()
+  }, [boardId])
+
+  async function uploadFiles(fileList: File[]) {
+    for (const f of fileList) {
+      let content = ''
+      if (canExtractText(f)) {
+        try {
+          content = (await f.text()).slice(0, 200000)
+        } catch {
+          content = ''
+        }
+      }
+
+      const res = await fetch('/api/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          boardId,
+          filename: f.name,
+          size: f.size,
+          mimeType: f.type,
+          content,
+        }),
+      })
+      if (!res.ok) continue
+      const { file } = await res.json()
+      setFiles(prev => [...prev, file])
+    }
+  }
 
   function handleDrop(e: React.DragEvent) {
     e.preventDefault()
     setDragActive(false)
-    const droppedFiles = Array.from(e.dataTransfer.files)
-    droppedFiles.forEach((f) => {
-      addFile({
-        id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        filename: f.name,
-        size: f.size,
-        status: 'processing',
-        uploadedAt: new Date().toISOString(),
-      })
-    })
+    uploadFiles(Array.from(e.dataTransfer.files))
   }
 
   function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(e.target.files || [])
-    selected.forEach((f) => {
-      addFile({
-        id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        filename: f.name,
-        size: f.size,
-        status: 'processing',
-        uploadedAt: new Date().toISOString(),
-      })
-    })
+    if (e.target.files) uploadFiles(Array.from(e.target.files))
   }
 
   function formatSize(bytes: number) {
@@ -44,7 +84,7 @@ export default function DocsPage({ params }: { params: { boardId: string } }) {
   }
 
   const statusColors: Record<string, string> = {
-    uploading: 'text-yellow-600',
+    uploaded: 'text-yellow-600',
     processing: 'text-blue-600',
     ready: 'text-green-600',
     failed: 'text-red-600',
@@ -90,7 +130,7 @@ export default function DocsPage({ params }: { params: { boardId: string } }) {
                     <p className="text-xs text-gray-500">{formatSize(file.size)}</p>
                   </div>
                 </div>
-                <span className={`text-xs font-medium ${statusColors[file.status]}`}>
+                <span className={`text-xs font-medium ${statusColors[file.status] || 'text-gray-500'}`}>
                   {file.status}
                 </span>
               </div>

@@ -7,7 +7,9 @@
       "Bash(pnpm dev:*)",
       "Bash(curl -s http://localhost:3000/api/health)",
       "Bash(ls /Users/zhengzhuang/github/demo/agent-demo/apps/web/postcss.config.*)",
-      "Bash(cat /Users/zhengzhuang/github/demo/agent-demo/apps/web/postcss.config.*)"
+      "Bash(cat /Users/zhengzhuang/github/demo/agent-demo/apps/web/postcss.config.*)",
+      "Bash(npx prisma:*)",
+      "Bash(pnpm add:*)"
     ],
     "additionalDirectories": [
       "/Users/zhengzhuang/github/demo/agent-demo/apps/web/app/boards/[boardId]"

@@ -800,17 +800,13 @@ AI 重任务不要直接在请求线程跑，丢到 worker。
 - 流式 token 输出
 - SSE 全链路跑通
 
-### 📚 第 3 阶段: 接数据库（当前）
+### ✅ 第 3 阶段: 已完成 - 接数据库 + UI
 - Prisma + Postgres
-- 用户表、chats/messages 持久化
-- Board CRUD
+- users, boards, chats, messages, files, tasks 表
+- Board CRUD + 聊天消息持久化
+- 侧边栏 + Board 详情页 + 文件管理 + 任务页
 
-### 📚 第 3 阶段: 接数据库
-- Prisma + Postgres
-- 用户表、chats/messages 持久化
-- Board CRUD
-
-### 🤖 第 4 阶段: 接 RAG
+### 🤖 第 4 阶段: 接 RAG（当前）
 - 文件上传
 - 文档解析、chunk + embedding
 - board 检索问答

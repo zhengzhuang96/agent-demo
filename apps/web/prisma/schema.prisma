@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+
+  boards    BoardMember[]
+  chats     Chat[]
+}
+
+model Board {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     BoardMember[]
+  chats       Chat[]
+  files       File[]
+  documents   Document[]
+  tasks       Task[]
+}
+
+model BoardMember {
+  id     String @id @default(cuid())
+  board  Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  role   String @default("member")
+
+  @@unique([boardId, userId])
+}
+
+model Chat {
+  id        String   @id @default(cuid())
+  title     String?
+  mode      String   @default("ask")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+
+  messages Message[]
+  tasks    Task[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  role      String
+  content   String
+  citations Json?
+  createdAt DateTime @default(now())
+
+  chat   Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId String
+}
+
+model File {
+  id        String   @id @default(cuid())
+  filename  String
+  size      Int
+  mimeType  String
+  key       String?
+  status    String   @default("uploaded")
+  createdAt DateTime @default(now())
+
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  documents Document[]
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  title       String?
+  sourceType  String
+  status      String   @default("pending")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  file    File?  @relation(fields: [fileId], references: [id])
+  fileId  String?
+}
+
+model Task {
+  id        String   @id @default(cuid())
+  type      String
+  status    String   @default("queued")
+  payload   Json?
+  result    Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  chat    Chat?  @relation(fields: [chatId], references: [id])
+  chatId  String?
+}

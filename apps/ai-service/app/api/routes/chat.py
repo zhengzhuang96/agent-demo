@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 import json
 import os
@@ -16,6 +16,7 @@ class ChatRequest(BaseModel):
     message: str
     mode: str = "ask"
     boardId: Optional[str] = None
+    retrievalContexts: list[str] = Field(default_factory=list)
 
 
 def get_llm() -> ChatOpenAI:
@@ -31,7 +32,7 @@ def get_llm() -> ChatOpenAI:
     if base_url:
         kwargs["base_url"] = base_url
 
-        return ChatOpenAI(**kwargs)
+    return ChatOpenAI(**kwargs)
 
 
 SYSTEM_PROMPT = """你是一个有用的 AI 助手。请用中文回答用户的问题。
@@ -40,8 +41,14 @@ SYSTEM_PROMPT = """你是一个有用的 AI 助手。请用中文回答用户的
 
 async def stream_chat_response(request: ChatRequest):
     llm = get_llm()
+    context_block = ""
+    if request.retrievalContexts:
+        context_block = "\n\n以下是可参考的知识库片段（如果相关请优先依据这些内容回答，不相关可忽略）：\n"
+        for idx, ctx in enumerate(request.retrievalContexts[:5], start=1):
+            context_block += f"[{idx}] {ctx}\n"
+
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": SYSTEM_PROMPT + context_block},
         {"role": "user", "content": request.message},
     ]
 
