@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(lsof -ti:3000 -ti:3001 -ti:8000)",
+      "Bash(xargs kill:*)",
+      "Bash(curl -s -X POST http://localhost:8000/chat/stream -H \"Content-Type: application/json\" -d '{\"userId\":\"test\",\"chatId\":\"test\",\"message\":\"你好\"}')",
+      "Bash(pnpm dev:*)",
+      "Bash(curl -s http://localhost:3000/api/health)",
+      "Bash(ls /Users/zhengzhuang/github/demo/agent-demo/apps/web/postcss.config.*)",
+      "Bash(cat /Users/zhengzhuang/github/demo/agent-demo/apps/web/postcss.config.*)"
+    ],
+    "additionalDirectories": [
+      "/Users/zhengzhuang/github/demo/agent-demo/apps/web/app/boards/[boardId]"
+    ]
+  }
+}
