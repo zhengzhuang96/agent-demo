@@ -81,7 +81,6 @@
             │  Postgres   │ │   Redis    │ │   S3     │
             │  + pgvector │ │ / Queue    │ │ / OSS    │
             └────────────┘ └────────────┘ └──────────┘
-```
         │ - indexing              │
         │ - summarization         │
         │ - media processing      │
@@ -101,7 +100,8 @@
 │                         External Providers                       │
 │ OpenAI / Anthropic / Gemini / Embedding / OCR / Whisper / TTS   │
 └───────────────────────────────────────────────────────────────────┘
----
+```
+
 
 ## 三、项目目录模板
 
