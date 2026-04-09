@@ -1,33 +1,11 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/app/lib/db'
-
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000'
-const AI_SHARED_SECRET = process.env.AI_SHARED_SECRET || 'internal-secret'
+import { retrieveChunks } from '@/app/lib/rag-db'
+import { AI_SERVICE_URL, AI_SHARED_SECRET } from '@/app/lib/ai-service'
+import { rankContexts } from '@/app/lib/text-search'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-function tokenize(input: string): string[] {
-  return input
-    .toLowerCase()
-    .split(/[^a-z0-9\u4e00-\u9fff]+/i)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2)
-}
-
-function rankContexts(query: string, contexts: string[]) {
-  const queryTokens = Array.from(new Set(tokenize(query)))
-  return contexts
-    .map((ctx) => {
-      const docTokens = new Set(tokenize(ctx))
-      let score = 0
-      for (const token of queryTokens) {
-        if (docTokens.has(token)) score += 1
-      }
-      return { ctx, score }
-    })
-    .sort((a, b) => b.score - a.score)
-}
 
 export async function POST(req: NextRequest) {
   const { message, chatId } = await req.json()
@@ -35,6 +13,7 @@ export async function POST(req: NextRequest) {
   let boardId: string | null = null
   let retrievalContexts: string[] = []
   let citations: Array<{ title: string; source: string }> = []
+  let history: Array<{ role: string; content: string }> = []
 
   if (chatId) {
     const chat = await db.chat.findUnique({
@@ -42,38 +21,46 @@ export async function POST(req: NextRequest) {
       select: { boardId: true },
     })
     boardId = chat?.boardId ?? null
+
+    const pastMessages = await db.message.findMany({
+      where: { chatId },
+      orderBy: { createdAt: 'asc' },
+      select: { role: true, content: true },
+    })
+    history = pastMessages.map((m) => ({ role: m.role, content: m.content }))
   }
 
   if (boardId) {
     try {
-      const ragRes = await fetch(`${AI_SERVICE_URL}/rag/retrieve`, {
+      // Step 1: Call Python for query embedding (pure AI)
+      const embedRes = await fetch(`${AI_SERVICE_URL}/rag/embed`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Internal-Token': AI_SHARED_SECRET,
         },
-        body: JSON.stringify({
-          boardId,
-          query: message,
-          topK: 5,
-        }),
+        body: JSON.stringify({ texts: [message] }),
       })
-      if (ragRes.ok) {
-        const ragData = await ragRes.json()
-        const items = (ragData.items || []) as Array<{
-          title: string
-          source: string
-          content: string
-        }>
-        retrievalContexts = items.map((item) => item.content)
-        citations = items.map((item) => ({
-          title: item.title || 'Untitled',
-          source: item.source || 'unknown',
-        }))
+
+      if (embedRes.ok) {
+        const embedData = await embedRes.json()
+        const embeddings: number[][] = embedData.embeddings || []
+
+        // Step 2: Next.js does local vector search
+        if (embeddings.length > 0) {
+          const chunks = await retrieveChunks(boardId, embeddings[0], 5)
+          // 只使用相关性分数 > 0.3 的片段，避免不相关内容干扰对话
+          const relevant = chunks.filter((c) => c.score > 0.3)
+          retrievalContexts = relevant.map((c) => c.content)
+          citations = relevant.map((c) => ({
+            title: c.title || 'Untitled',
+            source: c.source || 'unknown',
+          }))
+        }
       }
     } catch {}
 
-    // Python RAG 不可用时，fallback 到本地 metadata 检索
+    // Fallback to local metadata search if RAG unavailable
     if (retrievalContexts.length === 0) {
       const docs = await db.document.findMany({
         where: { boardId },
@@ -99,7 +86,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // 保存用户消息到数据库
   if (chatId) {
     await db.message.create({
       data: { chatId, role: 'user', content: message },
@@ -120,6 +106,7 @@ export async function POST(req: NextRequest) {
         mode: 'ask',
         boardId,
         retrievalContexts,
+        history,
       }),
     })
 
@@ -130,7 +117,6 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    // 收集完整回复用于保存
     let fullContent = ''
 
     const encoder = new TextEncoder()
@@ -152,7 +138,6 @@ export async function POST(req: NextRequest) {
         } finally {
           controller.close()
 
-          // 流结束后保存 AI 回复到数据库
           if (chatId && fullContent) {
             const tokens: string[] = []
             for (const line of fullContent.split('\n')) {

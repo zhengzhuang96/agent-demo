@@ -806,10 +806,11 @@ AI 重任务不要直接在请求线程跑，丢到 worker。
 - Board CRUD + 聊天消息持久化
 - 侧边栏 + Board 详情页 + 文件管理 + 任务页
 
-### 🤖 第 4 阶段: 接 RAG（当前）
-- 文件上传
-- 文档解析、chunk + embedding
-- board 检索问答
+### ✅ 第 4 阶段: 已完成 - 接 RAG
+- 文件上传（拖拽/选择，支持 txt/md/csv 等纯文本）
+- 文档解析、chunk + embedding（智谱 embedding-2，1024维真向量）
+- pgvector + HNSW 索引向量检索
+- board 检索问答（Chat 自动注入 RAG 上下文）
 
 ### 🔄 第 5 阶段: 接 Agent & Worker
 - Agent 工具调用
@@ -830,7 +831,7 @@ AI 重任务不要直接在请求线程跑，丢到 worker。
 |------|------|------|
 | 前端 + API | Next.js (App Router) | ✅ 运行中 |
 | AI 服务 | FastAPI + LangChain | ✅ 运行中 |
-| 数据库 | Postgres + pgvector | 🔜 待接入 |
+| 数据库 | Postgres + pgvector | ✅ 运行中 |
 | 队列 | Redis + Celery | 🔜 待接入 |
 | 存储 | S3/MinIO | 🔜 待接入 |
 | 认证 | JWT | 🔜 待接入 |

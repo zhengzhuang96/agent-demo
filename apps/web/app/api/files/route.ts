@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/app/lib/db'
-
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000'
-const AI_SHARED_SECRET = process.env.AI_SHARED_SECRET || 'internal-secret'
+import { indexChunks } from '@/app/lib/rag-db'
+import { AI_SERVICE_URL, AI_SHARED_SECRET } from '@/app/lib/ai-service'
 
 export async function GET(req: NextRequest) {
   const boardId = req.nextUrl.searchParams.get('boardId')
@@ -34,7 +33,6 @@ export async function POST(req: NextRequest) {
     },
   })
 
-  // 同时创建 document 记录
   const document = await db.document.create({
     data: {
       boardId,
@@ -50,24 +48,27 @@ export async function POST(req: NextRequest) {
 
   if (typeof content === 'string' && content.trim()) {
     try {
-      const ragRes = await fetch(`${AI_SERVICE_URL}/rag/index`, {
+      // Step 1: Call Python for chunking + embedding (pure AI)
+      const ragRes = await fetch(`${AI_SERVICE_URL}/rag/chunk-and-embed`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Internal-Token': AI_SHARED_SECRET,
         },
-        body: JSON.stringify({
-          boardId,
-          documentId: document.id,
-          title: filename,
-          source: filename,
-          content,
-        }),
+        body: JSON.stringify({ content }),
       })
+
       if (ragRes.ok) {
         const data = await ragRes.json()
-        chunkCount = data.chunkCount || 0
-        indexOk = true
+        const chunks: string[] = data.chunks || []
+        const embeddings: number[][] = data.embeddings || []
+
+        // Step 2: Next.js handles DB storage locally
+        if (chunks.length > 0 && embeddings.length === chunks.length) {
+          await indexChunks(boardId, document.id, filename, filename, chunks, embeddings)
+          chunkCount = chunks.length
+          indexOk = true
+        }
       }
     } catch {
       indexOk = false

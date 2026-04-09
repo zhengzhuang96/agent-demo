@@ -29,9 +29,8 @@ export default function Sidebar() {
         <div className="mb-2">
           <Link
             href="/"
-            className={`block px-3 py-2 rounded-md text-sm ${
-              pathname === '/' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
-            }`}
+            className={`block px-3 py-2 rounded-md text-sm ${pathname === '/' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
+              }`}
           >
             Home
           </Link>
@@ -44,11 +43,10 @@ export default function Sidebar() {
           <Link
             key={board.id}
             href={`/boards/${board.id}`}
-            className={`block px-3 py-2 rounded-md text-sm truncate ${
-              pathname.startsWith(`/boards/${board.id}`)
-                ? 'bg-blue-50 text-blue-700'
-                : 'text-gray-700 hover:bg-gray-100'
-            }`}
+            className={`block px-3 py-2 rounded-md text-sm truncate ${pathname.startsWith(`/boards/${board.id}`)
+              ? 'bg-blue-50 text-blue-700'
+              : 'text-gray-700 hover:bg-gray-100'
+              }`}
           >
             {board.title}
           </Link>
@@ -59,9 +57,8 @@ export default function Sidebar() {
         </div>
         <Link
           href="/tasks"
-          className={`block px-3 py-2 rounded-md text-sm ${
-            pathname === '/tasks' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
-          }`}
+          className={`block px-3 py-2 rounded-md text-sm ${pathname === '/tasks' ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-100'
+            }`}
         >
           All Tasks
         </Link>

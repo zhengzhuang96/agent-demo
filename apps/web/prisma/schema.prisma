@@ -11,51 +11,58 @@ model User {
   id        String   @id @default(cuid())
   email     String   @unique
   name      String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   boards    BoardMember[]
   chats     Chat[]
+
+  @@map("users")
 }
 
 model Board {
   id          String   @id @default(cuid())
   title       String
   description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   members     BoardMember[]
   chats       Chat[]
   files       File[]
   documents   Document[]
   tasks       Task[]
+
+  @@map("boards")
 }
 
 model BoardMember {
   id     String @id @default(cuid())
   board  Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId String
+  boardId String @map("board_id")
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId String
+  userId String @map("user_id")
   role   String @default("member")
 
   @@unique([boardId, userId])
+  @@map("board_members")
 }
 
 model Chat {
   id        String   @id @default(cuid())
   title     String?
   mode      String   @default("ask")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId String
+  boardId String @map("board_id")
   user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId  String
+  userId  String @map("user_id")
 
   messages Message[]
   tasks    Task[]
+
+  @@map("chats")
 }
 
 model Message {
@@ -63,38 +70,44 @@ model Message {
   role      String
   content   String
   citations Json?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   chat   Chat  @relation(fields: [chatId], references: [id], onDelete: Cascade)
-  chatId String
+  chatId String @map("chat_id")
+
+  @@map("messages")
 }
 
 model File {
   id        String   @id @default(cuid())
   filename  String
   size      Int
-  mimeType  String
+  mimeType  String   @map("mime_type")
   key       String?
   status    String   @default("uploaded")
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at")
 
   board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId String
+  boardId String @map("board_id")
   documents Document[]
+
+  @@map("files")
 }
 
 model Document {
   id          String   @id @default(cuid())
   title       String?
-  sourceType  String
+  sourceType  String   @map("source_type")
   status      String   @default("pending")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
 
   board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId String
+  boardId String @map("board_id")
   file    File?  @relation(fields: [fileId], references: [id])
-  fileId  String?
+  fileId  String? @map("file_id")
+
+  @@map("documents")
 }
 
 model Task {
@@ -103,11 +116,13 @@ model Task {
   status    String   @default("queued")
   payload   Json?
   result    Json?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  boardId String
+  boardId String @map("board_id")
   chat    Chat?  @relation(fields: [chatId], references: [id])
-  chatId  String?
+  chatId  String? @map("chat_id")
+
+  @@map("tasks")
 }
