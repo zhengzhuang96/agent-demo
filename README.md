@@ -110,32 +110,27 @@
 ```bash
 ai-workspace/
 ├── apps/
-│   ├── web/                    # Next.js 前端 UI
-│   ├── api/                    # Next.js API 网关 (API Routes)
-│   ├── ai-service/             # Python FastAPI AI 服务
-│   └── worker/                 # Python 异步任务 (Celery)
-│
-├── packages/                   # 共享包
-│   ├── shared-types/           # TypeScript 共享类型
-│   ├── ui/                     # 共享 UI 组件
-│   └── prompts/                # Prompt 模板
-│
-├── infra/                      # 基础设施
-│   ├── docker/
-│   ├── nginx/
-│   ├── k8s/
-│   └── terraform/
+│   ├── web/                    # Next.js 前端 + API Routes
+│   │   ├── app/                # App Router 页面 + API
+│   │   ├── components/         # React 组件
+│   │   ├── store/              # Zustand 状态管理
+│   │   ├── styles/             # Tailwind 样式
+│   │   ├── prisma/             # 数据库 Schema + 迁移
+│   │   ├── Dockerfile
+│   │   └── package.json
+│   │
+│   └── ai-service/             # Python FastAPI AI 服务
+│       ├── app/
+│       │   ├── api/            # 路由 (chat, rag, health)
+│       │   └── main.py         # FastAPI 入口
+│       ├── Dockerfile
+│       └── pyproject.toml
 │
 ├── docs/                       # 文档
-│   ├── architecture.md
-│   ├── api-contract.md
-│   ├── development.md
-│   └── rag-design.md
-│
-├── scripts/                    # 开发脚本
-│   └── dev.sh
+│   └── development.md
 │
 ├── .env.example
+├── .dockerignore
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 └── README.md
@@ -701,64 +696,117 @@ export async function POST(req: NextRequest) {
 
 ---
 
-## 十四、Docker Compose 模板
+## 十四、Docker 部署
+
+### 14.1 快速启动
+
+```bash
+# 1. 复制环境变量
+cp .env.example .env
+# 编辑 .env，填入 OPENAI_API_KEY 等配置
+
+# 2. 构建并启动全部服务
+docker compose up -d --build
+
+# 3. 首次运行，执行数据库迁移
+docker compose exec web npx prisma migrate deploy
+```
+
+启动后访问：
+| 服务 | 地址 |
+|------|------|
+| 前端 | http://localhost:3000 |
+| AI 服务 | http://localhost:8000 |
+| Postgres | localhost:5432 |
+| Redis | localhost:6379 |
+
+### 14.2 服务编排
 
 ```yaml
-version: “3.9”
-
+# docker-compose.yml
 services:
-  web:
-    build: ./apps/web
-    ports:
-      - "3000:3000"
-    depends_on:
-      - api
-
-  api:
-    build: ./apps/api
-    ports:
-      - "3001:3001"
-    environment:
-      AI_SERVICE_URL: http://ai-service:8000
-      DATABASE_URL: postgres://postgres:postgres@db:5432/app
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      - db
-      - redis
-      - ai-service
-
-  ai-service:
-    build: ./apps/ai-service
-    ports:
-      - "8000:8000"
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/app
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      - db
-      - redis
-
-  worker:
-    build: ./apps/worker
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/app
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      - db
-      - redis
-
   db:
     image: pgvector/pgvector:pg16
-    ports:
-      - "5432:5432"
     environment:
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: app
+      POSTGRES_DB: ai-workspace
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [“CMD-SHELL”, “pg_isready -U postgres”]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   redis:
-    image: redis:7
-    ports:
-      - “6379:6379”
+    image: redis:7-alpine
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: [“CMD”, “redis-cli”, “ping”]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ./apps/ai-service
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/ai-workspace
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      db:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/ai-workspace
+      - REDIS_URL=redis://redis:6379
+      - AI_SERVICE_URL=http://ai-service:8000
+      - NEXT_PUBLIC_API_URL=http://localhost:3000
+    depends_on:
+      db:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+      ai-service: { condition: service_started }
+
+volumes:
+  pgdata:
+  redisdata:
+```
+
+### 14.3 Dockerfile 说明
+
+**apps/web/Dockerfile** — Next.js 多阶段构建：
+- `deps` 阶段：安装依赖（利用 Docker 缓存）
+- `builder` 阶段：Prisma generate + Next.js build（standalone 输出）
+- `runner` 阶段：仅包含生产所需文件，以非 root 用户运行
+
+**apps/ai-service/Dockerfile** — FastAPI 服务：
+- 基于 python:3.12-slim，从 pyproject.toml 安装依赖
+- uvicorn 启动，监听 8000 端口
+
+### 14.4 常用命令
+
+```bash
+# 查看日志
+docker compose logs -f web
+docker compose logs -f ai-service
+
+# 重新构建（代码变更后）
+docker compose up -d --build
+
+# 停止并清除
+docker compose down
+
+# 停止并清除数据卷
+docker compose down -v
 ```
 
 ---
@@ -820,7 +868,7 @@ AI 重任务不要直接在请求线程跑，丢到 worker。
 ### 🚀 第 6 阶段: 生产准备
 - 鉴权（JWT）
 - credits / rate limit
-- Docker Compose
+- Docker Compose ✅
 - 监控 & 日志
 
 ---
@@ -835,8 +883,9 @@ AI 重任务不要直接在请求线程跑，丢到 worker。
 | 队列 | Redis + Celery | 🔜 待接入 |
 | 存储 | S3/MinIO | 🔜 待接入 |
 | 认证 | JWT | 🔜 待接入 |
+| 部署 | Docker Compose | ✅ 已完成 |
 
 ---
 
-**📝 文档版本**: v1.1
-**📅 更新日期**: 2026-04-08
+**📝 文档版本**: v1.2
+**📅 更新日期**: 2026-04-10
